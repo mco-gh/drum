@@ -116,9 +116,10 @@ function chooseStyle(id) {
   if (id === song.style) return;
   const S = STYLES[id];
   const misfit = song.sections.filter((s) => (s.groove && s.groove.spb !== S.spb) || (s.fillPat && s.fillPat.spb !== S.spb)).length;
-  change((s) => { s.style = id; s.swing = S.swing; if (!s.bpmSet) s.bpm = S.bpm; });
+  const oldBpm = song.bpm;
+  change((s) => { s.style = id; s.swing = S.swing; s.bpm = S.bpm; });
   if (misfit) toast(`${misfit} edited section${misfit > 1 ? 's don’t' : ' doesn’t'} fit ${S.sig}, so ${misfit > 1 ? 'they play' : 'it plays'} the style's beat. Switch back to get your edits.`);
-  else if (song.bpmSet && Math.abs(song.bpm - S.bpm) > 25) toast(`${S.name} is usually around ${S.bpm} BPM`);
+  else if (oldBpm !== S.bpm) toast(`Tempo set to ${S.bpm} BPM for ${S.name}. Ctrl/⌘ Z puts back ${oldBpm}.`);
 }
 
 const kitBtns = {};
