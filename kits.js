@@ -47,11 +47,12 @@ const KIT_PARAMS = {
     tom1: { f: 190, d: 0.4 }, tom2: { f: 140, d: 0.45 }, tom3: { f: 98, d: 0.55 },
   },
   tr808: {
-    kick: { f0: 95, f1: 44, sweep: 0.11, decay: 1.05, click: 0.12, drive: 0.2 },
+    kick: { f0: 210, f1: 50, sweep: 0.035, decay: 0.6, click: 0.18, drive: 0.6, punch: 0.3, body: 0.68 },
     snare: { t1: 238, t2: 476, td: 0.11, tl: 0.6, nd: 0.17, nl: 0.7, hp: 2000 },
     hat: { k: 1, noise: 0.08, d: 0.045 }, hatOpen: { k: 1, noise: 0.08, d: 0.4 }, pedal: { k: 1, noise: 0.05 },
     tom1: { f: 230, d: 0.8, pure: true }, tom2: { f: 165, d: 0.9, pure: true }, tom3: { f: 112, d: 1.0, pure: true },
     crash: { k: 1.2, d: 2 },
+    _level: { kick: 1.6 }, // the 808 kick leads the mix
   },
   lofi: {
     kick: { f0: 110, f1: 50, decay: 0.42, click: 0.35, drive: 0.4 },
@@ -116,10 +117,26 @@ const R = {
   kick(ctx, out, t, p, j) {
     const o = osc(ctx, 'sine', p.f0 * j, t, p.decay * 2 + 0.1);
     o.frequency.exponentialRampToValueAtTime(p.f1 * j, t + p.sweep);
-    const nodes = [o, env(ctx, t, 0.0015, p.decay * j)];
-    if (p.drive) nodes.push(shaper(ctx, p.drive));
-    chain(...nodes, out);
+    if (p.body) {
+      // saturate first, then a two-stage envelope: a loud hit that drops to the body
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(1, t + 0.0015);
+      g.gain.setTargetAtTime(p.body, t + 0.0015, 0.018);
+      g.gain.setTargetAtTime(0, t + 0.07, (p.decay * j) / 5);
+      chain(o, shaper(ctx, p.drive), g, out);
+    } else {
+      const nodes = [o, env(ctx, t, 0.0015, p.decay * j)];
+      if (p.drive) nodes.push(shaper(ctx, p.drive));
+      chain(...nodes, out);
+    }
     chain(noise(ctx, t, 0.05), filt(ctx, 'highpass', 1600), env(ctx, t, 0.0005, 0.014, p.click), out);
+    if (p.punch) {
+      // a short, higher "knock" on the attack so the kick cuts through
+      const k = osc(ctx, 'sine', p.f1 * 3.2 * j, t, 0.1);
+      k.frequency.exponentialRampToValueAtTime(p.f1 * 1.6 * j, t + 0.03);
+      chain(k, env(ctx, t, 0.001, 0.035, p.punch), out);
+    }
   },
   snare(ctx, out, t, p, j) {
     const o = osc(ctx, 'triangle', p.t1 * 1.35 * j, t, 0.5);
@@ -232,7 +249,7 @@ async function render(id) {
     });
     let peak = 0;
     for (const v of bufs[0].getChannelData(0)) peak = Math.max(peak, Math.abs(v));
-    const gain = peak > 0 ? PEAK[inst] / peak : 1;
+    const gain = (peak > 0 ? PEAK[inst] / peak : 1) * (kp._level?.[inst] ?? 1);
     for (const b of bufs) { const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] *= gain; }
     out[inst] = bufs;
   }

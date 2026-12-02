@@ -27,7 +27,10 @@ export function buildGraph(ctx, song, volume = 1) {
   const reverb = ctx.createConvolver(); reverb.buffer = impulse(ctx);
   const wet = ctx.createGain();
   const dry = ctx.createGain();
-  reverb.connect(wet); wet.connect(comp); dry.connect(comp); comp.connect(master); master.connect(ctx.destination);
+  // a fast, hard limiter last, so loud, busy grooves never clip
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.001; limiter.release.value = 0.08;
+  reverb.connect(wet); wet.connect(comp); dry.connect(comp); comp.connect(master); master.connect(limiter); limiter.connect(ctx.destination);
   const strips = {};
   for (const id of IDS) {
     const g = ctx.createGain();
