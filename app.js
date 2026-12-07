@@ -776,6 +776,17 @@ addEventListener('storage', (e) => {
 });
 syncScheme();
 
+// iPhone and iPad: Safari has no install API, so the Install button never appears there.
+// Show how to install by hand instead (Share, then Add to Home Screen).
+{
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
+    document.getElementById('install-tip').hidden = false;
+    const field = document.getElementById('install-field');
+    if (field) { field.hidden = false; document.getElementById('install').parentElement.hidden = true; }
+  }
+}
+
 let installEvent = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; $('install').hidden = false; });
 $('install').addEventListener('click', async () => {

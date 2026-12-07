@@ -1,6 +1,6 @@
 // Offline support, network first: always try for the latest files and fall back to
 // the cache when offline. Bump VERSION whenever the list below changes.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `drum-${VERSION}`;
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './grooves.js', './kits.js', './engine.js', './export.js',
