@@ -55,4 +55,12 @@ Published at https://mco.dev/drum/. This repo is mounted in
 [mco-gh/mco.dev](https://github.com/mco-gh/mco.dev) (a Hugo site) as a git submodule
 at `static/drum`, so **everything in this repo is public** at `https://mco.dev/drum/...`.
 
+## License
+
+Code by Marc Cohen is licensed under the [Apache License 2.0](LICENSE). If you
+redistribute it or build on it, keep the [NOTICE](NOTICE) file with your copy, as the
+license requires. I'd also appreciate a credit in your README and on any website or app
+you make from it, such as: *Based on [Drum](https://github.com/mco-gh/drum) by Marc Cohen.*
+Third-party code and data keep their own licenses, as noted above and in `vendor/`.
+
 © 2026 Marc Cohen
