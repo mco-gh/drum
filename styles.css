@@ -73,6 +73,7 @@ button { cursor: pointer; }
 .icon-btn:disabled { opacity: 0.4; cursor: default; }
 .icon-btn svg { inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn.small svg { inline-size: 18px; block-size: 18px; }
+.icon-btn .gh { fill: currentColor; stroke: none; }
 
 /* Layout */
 main {
