@@ -1,6 +1,7 @@
 // Export a song as a General MIDI drum file, a WAV, or an MP3.
 
 import { INST, STYLES, buildTimeline } from './grooves.js';
+import { t } from './i18n.js';
 import { renderOffline } from './engine.js';
 
 // ---- MIDI (format 0, channel 10) ----
@@ -78,7 +79,7 @@ function loadLame() {
     const s = document.createElement('script');
     s.src = new URL('./vendor/lame.min.js', import.meta.url).href;
     s.onload = () => resolve(window.lamejs);
-    s.onerror = () => { lamePromise = null; reject(new Error('Could not load the MP3 encoder')); };
+    s.onerror = () => { lamePromise = null; reject(new Error(t('export.noEncoder'))); };
     document.head.append(s);
   });
   return lamePromise;
@@ -103,7 +104,7 @@ export async function toMp3(buf, onProgress) {
 export async function exportSong(song, { format, only = null, countIn = false }, onProgress) {
   const tl = buildTimeline(song, { only, countIn });
   if (format === 'mid') return toMidi(song, tl);
-  onProgress?.(0, 'Rendering audio…');
+  onProgress?.(0, t('export.rendering'));
   const buf = await renderOffline(song, tl, { tail: only == null ? 2.5 : 0.001 });
   // normalize to -1 dBFS so exports are as loud as they can be without clipping
   let peak = 0;
@@ -113,6 +114,6 @@ export async function exportSong(song, { format, only = null, countIn = false },
     for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= g; }
   }
   if (format === 'wav') return toWav(buf);
-  onProgress?.(0, 'Encoding MP3…');
-  return toMp3(buf, (p) => onProgress?.(p, 'Encoding MP3…'));
+  onProgress?.(0, t('export.encoding'));
+  return toMp3(buf, (p) => onProgress?.(p, t('export.encoding')));
 }

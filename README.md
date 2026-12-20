@@ -45,6 +45,8 @@ in the browser's localStorage.
   ([lamejs](https://github.com/zhuker/lamejs) 1.2.1, LGPL; loaded only when you
   export an MP3).
 - `index.html`, `styles.css`, `app.js`: the UI.
+- `languages/`: all the text, in English, French, Spanish and German. `i18n.js` puts it on the page.
+- `build/check-i18n.mjs`: finds missing or mismatched translations. Run it after changing any text.
 - `sw.js`: network-first offline cache. Bump `VERSION` when the file list changes.
 - `build/icons/render.sh`: renders the PNG icons from `icons/icon.svg` and
   `build/icons/full-bleed.svg` with headless Chrome.

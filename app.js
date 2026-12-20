@@ -6,6 +6,9 @@ import {
 import { KITS } from './kits.js';
 import { Engine, lowerBound } from './engine.js';
 import { exportSong } from './export.js';
+import { languagePicker, num, startLanguage, t, tn } from './i18n.js';
+
+startLanguage('drum:lang');
 
 const $ = (id) => document.getElementById(id);
 const KEYS = { songs: 'drum:songs', current: 'drum:current', prefs: 'drum:prefs', scheme: 'drum:scheme' };
@@ -24,6 +27,15 @@ const el = (tag, props = {}, ...kids) => {
   e.append(...kids.flat().filter((x) => x != null && x !== false));
   return e;
 };
+
+// Songs and sections keep their ready-made names ("Untitled song", "Chorus 2") in English, so
+// they can be shown in whichever language you're using. A name you've typed is left alone.
+const sectionName = (name) => {
+  const [, start, n = ''] = name.match(/^(.*?)( \d+)?$/);
+  const kind = Object.keys(KINDS).find((k) => KINDS[k].name === start);
+  return kind ? t(`kind.${kind}`) + n : name === 'Groove' ? t('section.groove') : name;
+};
+const songName = (name) => (name === 'Untitled song' ? t('song.untitled') : name === 'Jam' ? t('song.jam') : name);
 
 // ---------------------------------------------------------------------------
 // State
@@ -102,46 +114,21 @@ function paintRange(r) { r.style.setProperty('--p', `${((r.value - r.min) / (r.m
 // Static UI: styles, kits, pads, menus
 
 const styleBtns = {};
-for (const S of Object.values(STYLES)) {
-  const hue = ['#ff3d7f', '#ff7a1a', '#ffb020', '#2ec27e', '#00b4d8', '#4361ee', '#7c4dff', '#f15bb5'];
-  const i = Object.keys(STYLES).indexOf(S.id);
-  const b = el('button', { type: 'button', class: 'style', role: 'radio', 'aria-checked': 'false', title: S.blurb, style: { '--sc': hue[i % hue.length] },
-    onclick: () => chooseStyle(S.id) },
-  el('span', { class: 'emo', 'aria-hidden': 'true' }, S.emoji),
-  el('span', {}, el('b', {}, S.name), el('small', {}, `${S.sig} · ${S.bpm} BPM`)));
-  styleBtns[S.id] = b;
-  $('styles').append(b);
-}
 function chooseStyle(id) {
   if (id === song.style) return;
   const S = STYLES[id];
   const misfit = song.sections.filter((s) => (s.groove && s.groove.spb !== S.spb) || (s.fillPat && s.fillPat.spb !== S.spb)).length;
   const oldBpm = song.bpm;
   change((s) => { s.style = id; s.swing = S.swing; s.bpm = S.bpm; });
-  if (misfit) toast(`${misfit} edited section${misfit > 1 ? 's don’t' : ' doesn’t'} fit ${S.sig}, so ${misfit > 1 ? 'they play' : 'it plays'} the style's beat. Switch back to get your edits.`);
-  else if (oldBpm !== S.bpm) toast(`Tempo set to ${S.bpm} BPM for ${S.name}. Ctrl/⌘ Z puts back ${oldBpm}.`);
+  if (misfit) toast(tn('misfit', misfit, { sig: S.sig }));
+  else if (oldBpm !== S.bpm) toast(t('tempo.set', { bpm: S.bpm, style: t(`style.${id}`), old: oldBpm }));
 }
 
 const kitBtns = {};
-for (const [id, k] of Object.entries(KITS)) {
-  const b = el('button', { type: 'button', class: 'kit', role: 'radio', 'aria-checked': 'false',
-    onclick: async () => { change((s) => { s.kit = id; }); await ensureAudio(); engine.trigger('snare'); setTimeout(() => engine.trigger('kick'), 0); } },
-  `${k.emoji} ${k.name}`);
-  kitBtns[id] = b;
-  $('kits').append(b);
-}
 
-const PADS = [['kick', '🦶', 'Kick'], ['snare', '🥁', 'Snare'], ['hat', '🎩', 'Hi-hat'], ['hatOpen', '✨', 'Open hat'], ['tom1', '🟢', 'Tom'], ['tom3', '🛢️', 'Floor tom'], ['ride', '🔔', 'Ride'], ['crash', '💥', 'Crash']];
+const PADS = [['kick', '🦶'], ['snare', '🥁'], ['hat', '🎩'], ['hatOpen', '✨'], ['tom1', '🟢'], ['tom3', '🛢️'], ['ride', '🔔'], ['crash', '💥']];
 const PAD_OF = { rim: 'snare', clap: 'snare', pedal: 'hat', tamb: 'hat', shaker: 'hat', cowbell: 'ride', tom2: 'tom1', bell: 'ride' };
 const padEls = {};
-PADS.forEach(([id, emo, name], n) => {
-  const b = el('button', { type: 'button', class: 'pad', style: { '--pc': INST[id].color }, 'aria-label': `Play ${name}`,
-    onpointerdown: (e) => { e.preventDefault(); playPad(id); } },
-  el('span', { class: 'emo', 'aria-hidden': 'true' }, emo), name, el('kbd', { 'aria-hidden': 'true' }, String(n + 1)));
-  b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playPad(id); } });
-  padEls[id] = b;
-  $('pads').append(b);
-});
 async function playPad(id) {
   await ensureAudio();
   engine.trigger(id, 0.9);
@@ -156,43 +143,73 @@ function flash(node, strong = 1) {
   { duration: 220, easing: 'ease-out' });
 }
 
-for (const [id, k] of Object.entries(KINDS)) {
-  $('sec-kind').append(el('option', { value: id }, k.name));
-  $('add-list').append(el('button', { type: 'button', style: { '--kc': k.color }, onclick: () => addSection(id) }, k.name));
+function buildMenus() {
+  for (const id of ['styles', 'kits', 'pads', 'sec-kind', 'add-list', 'sec-part', 'mixer', 'templates']) $(id).replaceChildren();
+  for (const S of Object.values(STYLES)) {
+    const hue = ['#ff3d7f', '#ff7a1a', '#ffb020', '#2ec27e', '#00b4d8', '#4361ee', '#7c4dff', '#f15bb5'];
+    const i = Object.keys(STYLES).indexOf(S.id);
+    const b = el('button', { type: 'button', class: 'style', role: 'radio', 'aria-checked': 'false', title: t(`style.${S.id}.blurb`), style: { '--sc': hue[i % hue.length] },
+      onclick: () => chooseStyle(S.id) },
+    el('span', { class: 'emo', 'aria-hidden': 'true' }, S.emoji),
+    el('span', {}, el('b', {}, t(`style.${S.id}`)), el('small', {}, `${S.sig} · ${S.bpm} BPM`)));
+    styleBtns[S.id] = b;
+    $('styles').append(b);
+  }
+  for (const [id, k] of Object.entries(KITS)) {
+    const b = el('button', { type: 'button', class: 'kit', role: 'radio', 'aria-checked': 'false',
+      onclick: async () => { change((s) => { s.kit = id; }); await ensureAudio(); engine.trigger('snare'); setTimeout(() => engine.trigger('kick'), 0); } },
+    `${k.emoji} ${t(`kit.${id}`)}`);
+    kitBtns[id] = b;
+    $('kits').append(b);
+  }
+  PADS.forEach(([id, emo], n) => {
+    const name = t(`pad.${id}`);
+    const b = el('button', { type: 'button', class: 'pad', style: { '--pc': INST[id].color }, 'aria-label': t('pad.play', { name }),
+      onpointerdown: (e) => { e.preventDefault(); playPad(id); } },
+    el('span', { class: 'emo', 'aria-hidden': 'true' }, emo), name, el('kbd', { 'aria-hidden': 'true' }, String(n + 1)));
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playPad(id); } });
+    padEls[id] = b;
+    $('pads').append(b);
+  });
+  for (const [id, k] of Object.entries(KINDS)) {
+    $('sec-kind').append(el('option', { value: id }, t(`kind.${id}`)));
+    $('add-list').append(el('button', { type: 'button', style: { '--kc': k.color }, onclick: () => addSection(id) }, t(`kind.${id}`)));
+  }
+  for (const p of PARTS) $('sec-part').append(el('option', { value: p.id }, t(`part.${p.id}`)));
+  for (const g of MIX_GROUPS) {
+    const r = el('input', { type: 'range', id: `mix-${g.id}`, min: '0', max: '1.5', step: '0.01' });
+    r.addEventListener('input', () => { paintRange(r); change((s) => { s.mix[g.id] = +r.value; }, `mix-${g.id}`); });
+    $('mixer').append(el('div', { class: 'row' }, el('label', { for: r.id }, t(`mix.${g.id}`)), r));
+  }
+  for (const [id, T] of Object.entries(TEMPLATES)) {
+    $('templates').append(el('button', { type: 'button', onclick: () => {
+      const s = newSong(id, T.style ? {} : { style: song.style, kit: song.kit, bpm: song.bpm, bpmSet: song.bpmSet, swing: song.swing });
+      s.name = T.name === 'Jam loop' ? 'Jam' : 'Untitled song';
+      if (id === 'jam') { prefs.scope = 'song'; prefs.loop = true; savePrefs(); }
+      switchSong(s);
+      $('songs').close();
+      toast(t('songs.newDone', { name: t(`template.${id}`) }));
+    } }, t(`template.${id}`), el('small', {}, `${tn('bars', T.sections.reduce((n, x) => n + x[1], 0))} · ${tn('sections', T.sections.length)}`)));
+  }
 }
-for (const p of PARTS) $('sec-part').append(el('option', { value: p.id }, p.name));
-
-for (const g of MIX_GROUPS) {
-  const r = el('input', { type: 'range', id: `mix-${g.id}`, min: '0', max: '1.5', step: '0.01' });
-  r.addEventListener('input', () => { paintRange(r); change((s) => { s.mix[g.id] = +r.value; }, `mix-${g.id}`); });
-  $('mixer').append(el('div', { class: 'row' }, el('label', { for: r.id }, g.name), r));
-}
-for (const [id, T] of Object.entries(TEMPLATES)) {
-  $('templates').append(el('button', { type: 'button', onclick: () => {
-    const s = newSong(id, T.style ? {} : { style: song.style, kit: song.kit, bpm: song.bpm, bpmSet: song.bpmSet, swing: song.swing });
-    s.name = T.name === 'Jam loop' ? 'Jam' : 'Untitled song';
-    if (id === 'jam') { prefs.scope = 'song'; prefs.loop = true; savePrefs(); }
-    switchSong(s);
-    $('songs').close();
-    toast(`New song: ${T.name}`);
-  } }, T.name, el('small', {}, `${T.sections.reduce((n, x) => n + x[1], 0)} bars · ${T.sections.length} section${T.sections.length > 1 ? 's' : ''}`)));
-}
+buildMenus();
 
 // ---------------------------------------------------------------------------
 // Rendering
 
 function render() {
   const S = STYLES[song.style];
-  document.title = `${song.name || 'Untitled'} — Drum`;
+  const title = songName(song.name) || t('untitled');
+  document.title = t('tabTitle', { song: title });
   for (const [id, b] of Object.entries(styleBtns)) b.setAttribute('aria-checked', String(id === song.style));
   for (const [id, b] of Object.entries(kitBtns)) b.setAttribute('aria-checked', String(id === song.kit));
-  $('style-blurb').textContent = `${S.emoji} ${S.blurb}`;
+  $('style-blurb').textContent = `${S.emoji} ${t(`style.${song.style}.blurb`)}`;
 
   // transport
   if (document.activeElement !== $('bpm')) $('bpm').value = song.bpm;
   $('bpm-slider').value = song.bpm; paintRange($('bpm-slider'));
   $('bpm-unit').textContent = S.compound ? 'BPM ♩.' : 'BPM';
-  $('bpm-unit').title = S.compound ? 'Beats are dotted quarter notes' : '';
+  $('bpm-unit').title = S.compound ? t('bpm.compound') : '';
   const beats = $('beats');
   if (beats.childElementCount !== S.beats) beats.replaceChildren(...Array.from({ length: S.beats }, (_, i) => el('i', i === 0 ? { class: 'one' } : {})));
   for (const r of document.querySelectorAll('input[name="scope"]')) r.checked = r.value === prefs.scope;
@@ -208,14 +225,14 @@ function render() {
   $('complexity-out').textContent = song.complexity;
   const triplet = S.div === 3;
   $('swing').disabled = triplet;
-  $('swing-out').textContent = triplet ? '3s' : `${song.swing}`;
-  $('swing').title = triplet ? 'This style is already in triplets' : '';
+  $('swing-out').textContent = triplet ? t('swing.threes') : `${song.swing}`;
+  $('swing').title = triplet ? t('swing.triplets') : '';
   $('humanize-out').textContent = song.humanize;
 
   // song
-  if (document.activeElement !== $('song-name')) $('song-name').value = song.name;
+  if (document.activeElement !== $('song-name')) $('song-name').value = songName(song.name);
   const bars = songBars(song);
-  $('song-len').textContent = `${bars} bars · ${fmtTime((bars * S.spb * 60) / song.bpm / S.div)}`;
+  $('song-len').textContent = `${tn('bars', bars)} · ${fmtTime((bars * S.spb * 60) / song.bpm / S.div)}`;
   $('undo').disabled = !undoStack.length;
   $('redo').disabled = !redoStack.length;
   $('ending').checked = song.ending;
@@ -237,7 +254,7 @@ function renderSections() {
     const icons = `${s.part === 'rest' ? '🔇' : ''}${s.groove || s.fillPat ? '✏️' : ''}${s.crash ? '💥' : ''}${s.fill ? '🥁' : ''}`;
     const b = el('button', {
       type: 'button', class: 'sec', draggable: 'true', style: { '--kc': K.color }, 'aria-current': String(i === sel), dataset: { i },
-      'aria-label': `${s.name}, ${s.bars} bars${i === sel ? ', selected' : ''}`,
+      'aria-label': `${sectionName(s.name)}, ${tn('bars', s.bars)}${i === sel ? t('section.selected') : ''}`,
       onclick: () => { sel = i; render(); if (engine.playing && prefs.scope === 'section') syncPlayback(); },
       ondragstart: (e) => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; b.classList.add('dragging'); },
       ondragend: () => { b.classList.remove('dragging'); dragFrom = null; list.querySelectorAll('.drop-before').forEach((x) => x.classList.remove('drop-before')); },
@@ -245,12 +262,12 @@ function renderSections() {
       ondrop: (e) => { e.preventDefault(); if (dragFrom != null && dragFrom !== i) moveSection(dragFrom, i); },
     },
     el('span', { class: 'icons', 'aria-hidden': 'true' }, icons),
-    el('b', {}, s.name || K.name),
-    el('small', {}, `${s.bars} bar${s.bars > 1 ? 's' : ''} · ${PARTS.find((p) => p.id === s.part).name.replace(' groove', '')}`),
+    el('b', {}, sectionName(s.name) || t(`kind.${s.kind}`)),
+    el('small', {}, `${tn('bars', s.bars)} · ${t(`part.${s.part}.short`)}`),
     el('span', { class: 'meter', 'aria-hidden': 'true' }, meter));
     return el('li', {}, b);
   });
-  const add = el('button', { type: 'button', class: 'add-sec', id: 'add-sec', onclick: (e) => openAddMenu(e.currentTarget) }, '+ Add');
+  const add = el('button', { type: 'button', class: 'add-sec', id: 'add-sec', onclick: (e) => openAddMenu(e.currentTarget) }, t('sec.addShort'));
   list.replaceChildren(...items, el('li', {}, add));
   secEls = [...list.querySelectorAll('.sec')];
 }
@@ -260,14 +277,14 @@ function renderInspector() {
   const s = song.sections[sel];
   const K = KINDS[s.kind];
   $('inspector').style.setProperty('--kc', K.color);
-  if (document.activeElement !== $('sec-name')) $('sec-name').value = s.name;
+  if (document.activeElement !== $('sec-name')) $('sec-name').value = sectionName(s.name);
   $('sec-kind').value = s.kind;
   $('sec-part').value = s.part;
   $('sec-bars').textContent = s.bars;
   $('sec-energy').value = s.energy; paintRange($('sec-energy'));
   const eff = clamp(s.energy + song.energy - 50, 0, 100);
   $('sec-energy-out').textContent = eff;
-  $('sec-energy-out').title = song.energy !== 50 ? `Includes the song's overall energy (${song.energy - 50 > 0 ? '+' : ''}${song.energy - 50})` : '';
+  $('sec-energy-out').title = song.energy !== 50 ? t('sec.energy.hint', { n: `${song.energy - 50 > 0 ? '+' : ''}${song.energy - 50}` }) : '';
   $('sec-fill').checked = s.fill;
   $('sec-crash').checked = s.crash;
   $('sec-left').disabled = sel === 0;
@@ -285,18 +302,18 @@ function renderEditor() {
   const pats = sectionPatterns(song, sec);
   const pat = tab === 'groove' ? pats.groove : pats.fill;
   const custom = tab === 'groove' ? pats.customGroove : pats.customFill;
-  $('edit-what').textContent = `· ${sec.name}`;
+  $('edit-what').textContent = `· ${sectionName(sec.name)}`;
   for (const r of document.querySelectorAll('input[name="tab"]')) r.checked = r.value === tab;
   document.querySelector('input[name="tab"][value="fill"]').disabled = !sec.fill;
   $('custom-badge').hidden = !custom;
   $('reset-pat').hidden = !custom;
   $('edit-help').textContent = sec.part === 'rest'
-    ? 'This section is silent. Click squares to give it a beat of your own, or pick another beat above.'
+    ? t('edit.help.silent')
     : custom
-      ? 'Your own beat for this section. Energy and complexity no longer change it.'
+      ? t('edit.help.custom')
       : tab === 'fill'
-        ? `The last bar of ${sec.name}. Click a square to make it your own.`
-        : 'Click a square to add or remove a hit. Drag to paint. Pick Accent or Ghost to play it louder or softer.';
+        ? t('edit.help.fill', { name: sectionName(sec.name) })
+        : t('edit.help');
 
   const other = tab === 'groove' ? pats.fill : pats.groove;
   const used = (id) => pat.rows[id].some(Boolean) || other.rows[id].some(Boolean) || ['kick', 'snare', 'hat'].includes(id);
@@ -314,8 +331,9 @@ function renderEditor() {
   gridCols = Array.from({ length: cols }, () => []);
   if (!focusKey || !pat.rows[focusKey.split(':')[0]] || +focusKey.split(':')[1] >= cols || !rows.some((r) => r.id === focusKey.split(':')[0])) focusKey = `${rows.at(-1).id}:0`;
   for (const inst of rows) {
-    kids.push(el('button', { type: 'button', class: 'lbl', style: { '--ic': inst.color }, title: `Hear the ${inst.name.toLowerCase()}`,
-      onclick: async () => { await ensureAudio(); engine.trigger(inst.id, 0.85); } }, el('i'), inst.name));
+    const name = t(`inst.${inst.id}`);
+    kids.push(el('button', { type: 'button', class: 'lbl', style: { '--ic': inst.color }, title: t('hear', { inst: name.toLowerCase() }),
+      onclick: async () => { await ensureAudio(); engine.trigger(inst.id, 0.85); } }, el('i'), name));
     for (let i = 0; i < cols; i++) {
       const v = pat.rows[inst.id][i];
       const s = i % pat.spb;
@@ -324,7 +342,7 @@ function renderEditor() {
         type: 'button', class: `cell${level(s, S.div) === 0 ? ' beat' : ''}${s === 0 && i ? ' bar' : ''}`,
         style: { '--ic': inst.color }, dataset: { inst: inst.id, i, v },
         tabindex: key === focusKey ? '0' : '-1',
-        'aria-label': `${inst.name}, bar ${Math.floor(i / pat.spb) + 1}, step ${s + 1}`, 'aria-pressed': String(v > 0),
+        'aria-label': t('cell', { inst: name, bar: Math.floor(i / pat.spb) + 1, step: s + 1 }), 'aria-pressed': String(v > 0),
       });
       gridCells.set(key, c);
       gridCols[i].push(c);
@@ -442,7 +460,7 @@ $('sec-fill').addEventListener('change', (e) => { editSec((s) => { s.fill = e.ta
 $('sec-crash').addEventListener('change', (e) => editSec((s) => { s.crash = e.target.checked; }));
 $('sec-reroll').addEventListener('click', () => {
   const s = song.sections[sel];
-  if (s.groove || s.fillPat) toast('This section has your own edits. Use “Back to the style’s beat” first to hear new variations.');
+  if (s.groove || s.fillPat) toast(t('sec.reroll.edited'));
   editSec((x) => { x.seed = newSeed(); });
 });
 $('sec-left').addEventListener('click', () => sel > 0 && moveSection(sel, sel - 1));
@@ -456,11 +474,11 @@ $('sec-del').addEventListener('click', () => {
   if (song.sections.length < 2) return;
   const name = song.sections[sel].name;
   change((s) => { s.sections.splice(sel, 1); });
-  toast(`Deleted ${name}. Ctrl/⌘ Z brings it back.`);
+  toast(t('sec.deleted', { name: sectionName(name) }));
 });
 $('reroll-all').addEventListener('click', () => {
   change((s) => { for (const x of s.sections) x.seed = newSeed(); });
-  toast('🎲 Fresh variations for every section');
+  toast(t('remix.done'));
 });
 $('reset-pat').addEventListener('click', () => editSec((s) => { if (tab === 'groove') s.groove = null; else s.fillPat = null; }));
 $('clear-pat').addEventListener('click', () => {
@@ -536,7 +554,7 @@ async function play() {
   if (!tl.events.length && !tl.marks.length) return;
   engine.play(tl, { loop: prefs.loop, countIn: prefs.countIn });
   document.body.classList.add('playing');
-  $('play').setAttribute('aria-label', 'Stop');
+  $('play').setAttribute('aria-label', t('stop'));
   uiIdx = 0; lastPos = -Infinity;
   wake(true);
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
@@ -545,8 +563,8 @@ async function play() {
 function stop() {
   engine.stop();
   document.body.classList.remove('playing');
-  $('play').setAttribute('aria-label', 'Play');
-  $('pos').textContent = 'Ready';
+  $('play').setAttribute('aria-label', t('play'));
+  $('pos').textContent = t('ready');
   for (const b of $('beats').children) b.classList.remove('on');
   for (const s of secEls) { s.classList.remove('playing'); s.style.setProperty('--p', 0); }
   clearPlayhead();
@@ -585,7 +603,7 @@ function frame() {
   if (!engine.playing) return;
   const pos = engine.position();
   if (pos < 0) {
-    $('pos').textContent = 'Count-in…';
+    $('pos').textContent = t('countingIn');
   } else {
     if (pos < lastPos) uiIdx = lowerBound(tl.events, pos - 0.05);
     const m = markAt(tl, pos);
@@ -600,7 +618,7 @@ function frame() {
       const S = STYLES[song.style];
       if (m.sec >= 0) {
         const sec = song.sections[m.sec];
-        $('pos').textContent = `${sec?.name ?? ''} · bar ${m.bar + 1} of ${sec?.bars ?? '?'}`;
+        $('pos').textContent = t('pos', { section: sectionName(sec?.name ?? ''), bar: m.bar + 1, bars: sec?.bars ?? '?' });
         const beat = Math.floor(m.step / S.div);
         [...$('beats').children].forEach((b, i) => b.classList.toggle('on', i === beat));
         const se = secEls[m.sec];
@@ -609,7 +627,7 @@ function frame() {
         const col = m.sec === sel && m.tab === tab ? gridCols[m.gs] : null;
         if (col !== nowCol) { clearPlayhead(); nowCol = col; if (col) for (const c of col) c.classList.add('now'); }
       } else {
-        $('pos').textContent = 'The end 💥';
+        $('pos').textContent = t('theEnd');
         clearPlayhead();
       }
     }
@@ -657,10 +675,10 @@ addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------
 // Dialogs: export, songs, settings, about
 
-const slug = (s) => (s || 'drums').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'drums';
+const slug = (s) => (s || 'drums').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'drums';
 $('open-export').addEventListener('click', () => {
   const sec = song.sections[sel];
-  $('ex-sec-name').textContent = `This section (${sec.name})`;
+  $('ex-sec-name').textContent = t('scope.sectionNamed', { name: sectionName(sec.name) });
   $('ex-status').textContent = '';
   $('ex-progress').hidden = true;
   updateExInfo();
@@ -671,7 +689,7 @@ function updateExInfo() {
   const only = document.querySelector('input[name="ex-scope"]:checked').value === 'section';
   const bars = only ? song.sections[sel].bars : songBars(song);
   const fmt = document.querySelector('input[name="format"]:checked').value;
-  $('ex-info').textContent = `${bars} bars at ${song.bpm} BPM · ${fmtTime((bars * S.spb * 60) / song.bpm / S.div)}${only && fmt !== 'mid' ? ' · cut exactly to the bar so it loops cleanly' : ''}`;
+  $('ex-info').textContent = t('export.info', { bars: tn('bars', bars), bpm: song.bpm, time: fmtTime((bars * S.spb * 60) / song.bpm / S.div) }) + (only && fmt !== 'mid' ? t('export.loops') : '');
 }
 for (const r of document.querySelectorAll('input[name="ex-scope"], input[name="format"]')) r.addEventListener('change', updateExInfo);
 $('ex-cancel').addEventListener('click', () => $('export').close());
@@ -686,14 +704,14 @@ $('ex-go').addEventListener('click', async () => {
     const blob = await exportSong(song, { format, only, countIn: $('ex-countin').checked }, (p, msg) => {
       $('ex-status').textContent = msg; $('ex-progress').value = p;
     });
-    const name = `${slug(song.name)}${only != null ? `-${slug(song.sections[only].name)}` : ''}-${song.style}-${song.bpm}bpm.${format}`;
+    const name = `${slug(songName(song.name))}${only != null ? `-${slug(sectionName(song.sections[only].name))}` : ''}-${song.style}-${song.bpm}bpm.${format}`;
     const a = el('a', { href: URL.createObjectURL(blob), download: name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    $('ex-status').textContent = `✅ Saved ${name} (${(blob.size / 1024 / 1024).toFixed(blob.size > 1e6 ? 1 : 2)} MB)`;
+    $('ex-status').textContent = t('export.saved', { name, size: num(blob.size / 1024 / 1024, { minimumFractionDigits: blob.size > 1e6 ? 1 : 2, maximumFractionDigits: blob.size > 1e6 ? 1 : 2 }) });
   } catch (err) {
     console.error(err);
-    $('ex-status').textContent = `Sorry, the export failed: ${err.message}`;
+    $('ex-status').textContent = t('export.failed', { why: err.message });
   } finally {
     go.disabled = false;
     $('ex-progress').hidden = true;
@@ -703,21 +721,21 @@ $('ex-go').addEventListener('click', async () => {
 function renderSongList() {
   const all = Object.values(songs).sort((a, b) => b.updated - a.updated);
   $('song-list').replaceChildren(...all.map((s) => {
-    const S = STYLES[s.style];
+    const S = STYLES[s.style], name = songName(s.name) || t('song.untitled');
     return el('li', { class: s.id === song.id ? 'current' : '' },
       el('button', { type: 'button', class: 'open', onclick: () => { if (s.id !== song.id) switchSong(s); $('songs').close(); } },
-        el('b', {}, s.name || 'Untitled song'),
-        el('small', {}, `${S.emoji} ${S.name} · ${s.bpm} BPM · ${songBars(s)} bars${s.id === song.id ? ' · open now' : ''}`)),
+        el('b', {}, name),
+        el('small', {}, `${S.emoji} ${t(`style.${s.style}`)} · ${s.bpm} BPM · ${tn('bars', songBars(s))}${s.id === song.id ? t('songs.current') : ''}`)),
       el('button', { type: 'button', class: 'soft-btn tiny', onclick: () => {
-        const c = { ...structuredClone(s), id: newId(), name: `${s.name} (copy)`, created: Date.now(), updated: Date.now() };
+        const c = { ...structuredClone(s), id: newId(), name: t('song.copy', { name: songName(s.name) }), created: Date.now(), updated: Date.now() };
         songs[c.id] = c; save(); renderSongList();
-      } }, 'Copy'),
-      el('button', { type: 'button', class: 'soft-btn tiny danger', disabled: all.length < 2, 'aria-label': `Delete ${s.name}`, onclick: () => {
-        if (!confirm(`Delete “${s.name || 'Untitled song'}”? This can't be undone.`)) return;
+      } }, t('copy')),
+      el('button', { type: 'button', class: 'soft-btn tiny danger', disabled: all.length < 2, 'aria-label': t('songs.delete', { name }), onclick: () => {
+        if (!confirm(t('songs.deleteAsk', { name }))) return;
         delete songs[s.id];
         if (s.id === song.id) switchSong(Object.values(songs).sort((a, b) => b.updated - a.updated)[0]);
         save(); renderSongList();
-      } }, 'Delete'));
+      } }, t('delete')));
   }));
 }
 $('open-songs').addEventListener('click', () => { songs[song.id] = song; renderSongList(); $('songs').showModal(); });
@@ -738,8 +756,8 @@ async function unpackSong(str) {
 $('share').addEventListener('click', async () => {
   const { id, created, updated, ...rest } = song;
   const url = `${location.origin}${location.pathname}#s=${await packSong(rest)}`;
-  try { await navigator.clipboard.writeText(url); toast('🔗 Link copied'); }
-  catch { prompt('Copy this link:', url); }
+  try { await navigator.clipboard.writeText(url); toast(t('share.copied')); }
+  catch { prompt(t('share.manual'), url); }
 });
 async function importFromHash() {
   const m = location.hash.match(/^#s=([\w-]+)$/);
@@ -750,8 +768,8 @@ async function importFromHash() {
     if (!s) throw new Error('bad song');
     s.id = newId(); s.created = s.updated = Date.now();
     switchSong(s);
-    toast(`🎶 Opened “${s.name}”, now saved in your songs`);
-  } catch { toast('That song link looks broken'); }
+    toast(t('share.opened', { name: songName(s.name) }));
+  } catch { toast(t('share.broken')); }
 }
 
 $('open-settings').addEventListener('click', () => { render(); $('settings').showModal(); });
@@ -767,10 +785,16 @@ const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function syncScheme() {
   const value = ['light', 'dark'].includes(schemeMeta.content) ? schemeMeta.content : 'light dark';
   for (const input of document.querySelectorAll('input[name="scheme"]')) input.checked = input.value === value;
-  $('scheme-system').textContent = `System (${darkQuery.matches ? 'dark' : 'light'})`;
+  $('scheme-system').textContent = t(darkQuery.matches ? 'scheme.systemDark' : 'scheme.systemLight');
 }
 $('scheme').addEventListener('change', (e) => { schemeMeta.content = e.target.value; store(KEYS.scheme, e.target.value); syncScheme(); });
 darkQuery.addEventListener('change', syncScheme);
+languagePicker($('lang'), () => {
+  buildMenus();
+  render();
+  syncScheme();
+  if (engine.playing) $('play').setAttribute('aria-label', t('stop'));
+});
 addEventListener('storage', (e) => {
   if (e.key === KEYS.scheme) { try { schemeMeta.content = JSON.parse(e.newValue) ?? 'light'; } catch { schemeMeta.content = 'light'; } syncScheme(); }
 });

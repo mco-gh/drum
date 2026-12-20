@@ -1,9 +1,9 @@
 // Offline support, network first: always try for the latest files and fall back to
 // the cache when offline. Bump VERSION whenever the list below changes.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `drum-${VERSION}`;
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './grooves.js', './kits.js', './engine.js', './export.js',
+  './', './index.html', './styles.css', './app.js', './i18n.js', './languages/en.js', './languages/fr.js', './languages/es.js', './languages/de.js', './grooves.js', './kits.js', './engine.js', './export.js',
   './vendor/lame.min.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
 ];
