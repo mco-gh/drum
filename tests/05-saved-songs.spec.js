@@ -12,7 +12,7 @@ test('songs are kept side by side, and can be copied and deleted', async ({ page
   await page.getByRole('button', { name: /^12-bar blues/ }).click();
   await expect(page.getByText('New song: 12-bar blues')).toBeVisible();
   await expect(page.getByLabel('Song name')).toHaveValue('Untitled song');
-  expect(await names(page)).toBe('Intro Verse 1 Verse 2 Solo Solo Verse 3 Outro');
+  await expect.poll(() => names(page)).toBe('Intro Verse 1 Verse 2 Solo Solo Verse 3 Outro');
 
   await reopen(page);
   await expect(page.getByLabel('Song name')).toHaveValue('Untitled song'); // the one open last
@@ -20,7 +20,7 @@ test('songs are kept side by side, and can be copied and deleted', async ({ page
   await expect(song(page, 'Untitled song')).toContainText('open now');
   await song(page, 'Harbor lights').getByRole('button').first().click();
   await expect(page.getByLabel('Song name')).toHaveValue('Harbor lights');
-  expect(await names(page)).toBe('Intro Verse Chorus Verse Chorus Chorus Outro');
+  await expect.poll(() => names(page)).toBe('Intro Verse Chorus Verse Chorus Chorus Outro');
 
   await button(page, 'Your songs').click();
   await song(page, 'Harbor lights').getByRole('button', { name: 'Copy' }).click();

@@ -21,7 +21,7 @@ test('a link gives somebody else their own copy of the song', async ({ page, bro
   await openApp(friend, link);
   await expect(friend.getByText('🎶 Opened “Harbor lights”, now saved in your songs')).toBeVisible();
   await expect(friend.getByRole('radio', { name: /^Funk/ })).toBeChecked();
-  expect(await names(friend)).toBe('Intro Verse Chorus Verse Chorus Chorus Outro');
+  await expect.poll(() => names(friend)).toBe('Intro Verse Chorus Verse Chorus Chorus Outro');
   await section(friend, 'Intro').click();
   await expect(cell(friend, 'Kick', 1, 2)).toHaveAttribute('aria-pressed', 'true');
 });
