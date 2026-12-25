@@ -55,7 +55,7 @@ in the browser's localStorage.
 
 Published at https://mco.dev/drum/. This repo is mounted in
 [mco-gh/mco.dev](https://github.com/mco-gh/mco.dev) (a Hugo site) as a git submodule
-at `static/drum`, so **everything in this repo is public** at `https://mco.dev/drum/...`.
+at `apps/drum`, so **everything in this repo is public** at `https://mco.dev/drum/...`.
 
 ## License
 
