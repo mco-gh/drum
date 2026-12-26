@@ -430,6 +430,9 @@ kbd { display: inline-block; padding: 0.05rem 0.4rem; border-radius: 6px; border
    does, show the English after all. */
 .translating body { visibility: hidden; animation: reveal 0s 2s forwards; }
 @keyframes reveal { to { visibility: visible; } }
+/* app.js fills the styles, pads and song. Until it has, keep them and what's below out of
+   sight, so nothing moves as they arrive. */
+body:has(#styles:empty) :is(.styles-card, .styles-card ~ *, .foot) { visibility: hidden; }
 .lang-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-weight: 700; }
 .lang-row select { min-block-size: 44px; padding: 0 0.7rem; border: 1px solid light-dark(#8b8798, #7b7690); border-radius: 12px; background: light-dark(#fff, #25222f); color: light-dark(#222, #f3f1f8); font: inherit; font-weight: 500; }
 
