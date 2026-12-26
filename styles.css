@@ -3,7 +3,7 @@
 :root {
   --font: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ink: light-dark(#24172b, #f6eefa);
-  --muted: light-dark(#76657d, #b9a9c2);
+  --muted: light-dark(#64546b, #b9a9c2);
   --card: light-dark(rgb(255 255 255 / 0.76), rgb(36 25 44 / 0.72));
   --card-solid: light-dark(#fff, #241a2c);
   --inset: light-dark(#f6eff8, #1b1322);
@@ -60,7 +60,7 @@ button { cursor: pointer; }
 .credit a { color: var(--accent); font-weight: 700; text-decoration: none; }
 .credit a:hover { text-decoration: underline; }
 .credit-links { display: flex; flex-wrap: wrap; column-gap: 0.9em; }
-.apps-link { display: block; inline-size: fit-content; margin-block-start: 0.15rem; white-space: nowrap; }
+.apps-link { display: flex; align-items: center; min-block-size: 24px; inline-size: fit-content; white-space: nowrap; }
 .apps-link svg { display: inline; inline-size: 1.05em; block-size: 1.05em; margin-inline-end: 0.25em; vertical-align: -0.18em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .header-actions { display: flex; gap: 0.45rem; flex-wrap: wrap; justify-content: flex-end; }
 .icon-btn {
@@ -246,6 +246,7 @@ input[type="range"]::-moz-range-thumb { inline-size: 18px; block-size: 18px; bor
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.25); touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 .pad .emo { font-size: 1.4rem; text-shadow: none; }
+.pad kbd::after { content: attr(data-key); }
 .pad kbd { position: absolute; inset-block-start: 0.35rem; inset-inline-end: 0.5rem; padding: 0; border: 0; background: none; font: inherit; font-size: 0.7rem; opacity: 0.75; }
 @media (pointer: coarse) { .pad kbd { display: none; } }
 @media (width < 820px) { .pad { aspect-ratio: 1.6; } }

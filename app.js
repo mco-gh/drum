@@ -166,7 +166,7 @@ function buildMenus() {
     const name = t(`pad.${id}`);
     const b = el('button', { type: 'button', class: 'pad', style: { '--pc': INST[id].color }, 'aria-label': t('pad.play', { name }),
       onpointerdown: (e) => { e.preventDefault(); playPad(id); } },
-    el('span', { class: 'emo', 'aria-hidden': 'true' }, emo), name, el('kbd', { 'aria-hidden': 'true' }, String(n + 1)));
+    el('span', { class: 'emo', 'aria-hidden': 'true' }, emo), name, el('kbd', { 'aria-hidden': 'true', dataset: { key: n + 1 } }));
     b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playPad(id); } });
     padEls[id] = b;
     $('pads').append(b);
